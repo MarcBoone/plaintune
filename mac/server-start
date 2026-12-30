@@ -1,0 +1,23 @@
+#!/bin/bash
+# Zoekt Python en start de speler op de achtergrond.
+RES="$(cd "$(dirname "$0")" && pwd)"
+DATA="$HOME/Library/Application Support/Mijn Muziek"
+mkdir -p "$DATA"
+# Ruimt het tijdelijke Dock-programmaatje van de vorige versie op.
+if [ -d "$DATA/Mijn Muziek.app" ]; then
+  pkill -9 -f "Application Support/Mijn Muziek/Mijn Muziek.app/Contents/MacOS" 2>/dev/null
+  rm -rf "$DATA/Mijn Muziek.app" "$DATA/dock-versie" "$DATA/dock-log.txt" "$DATA/start-pad"
+fi
+# Laat macOS het actuele icoon opnieuw inlezen.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$(dirname "$(dirname "$RES")")" >/dev/null 2>&1
+PY=""
+for p in /opt/homebrew/bin/python3 "$HOME/.homebrew/bin/python3" /usr/local/bin/python3 /Library/Frameworks/Python.framework/Versions/Current/bin/python3; do
+  if [ -x "$p" ] && "$p" -c 'import sys; sys.exit(sys.version_info < (3,8))' 2>/dev/null; then PY="$p"; break; fi
+done
+if [ -z "$PY" ] && xcode-select -p >/dev/null 2>&1 && /usr/bin/python3 -c '' 2>/dev/null; then PY=/usr/bin/python3; fi
+if [ -z "$PY" ]; then
+  osascript -e 'display dialog "Mijn Muziek heeft Python 3 nodig. Installeer het via python.org en open de speler daarna opnieuw." buttons {"OK"} default button 1 with title "Mijn Muziek"'
+  exit 1
+fi
+export PYTHONDONTWRITEBYTECODE=1
+( trap "" HUP; exec "$PY" "$RES/server.py" >"$DATA/log.txt" 2>&1 </dev/null ) &
