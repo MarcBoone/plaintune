@@ -105,7 +105,8 @@ footer{grid-column:1/-1;background:var(--bar);border-top:1px solid var(--line);d
 .now .dim{font-size:13.5px}
 .mid .btns{display:flex;justify-content:center;align-items:center;gap:10px}
 .ic{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;position:relative}
-.ic:hover{background:var(--hover)}
+.ic:hover:enabled{background:var(--hover)}.ic:disabled{color:var(--dim);opacity:.4;cursor:default}
+#back{flex:none;margin:0 -4px 0 -8px}
 .ic[aria-pressed=true]{color:var(--accent)}
 .ic[aria-pressed=true]::after{content:"";position:absolute;bottom:2px;width:4px;height:4px;border-radius:2px;background:currentColor}
 #play{background:var(--ink);color:var(--bg);width:42px;height:42px}
@@ -155,7 +156,7 @@ dialog input:not([type=checkbox]){width:100%;padding:8px 12px;border-radius:8px;
  <div class="foot"><button id="folders">Muziekmappen</button><div id="status" role="status"></div></div>
 </nav>
 <main>
- <div class="top"><input id="q" type="search" placeholder="Zoek een artiest, album of nummer" aria-label="Zoeken"></div>
+ <div class="top"><button class="ic" id="back" aria-label="Terug" title="Terug (⌘[)" disabled><svg viewBox="0 0 24 24"><path d="M15.500 4 17 5.500 10.500 12l6.500 6.500-1.500 1.500-8-8z"/></svg></button><input id="q" type="search" placeholder="Zoek een artiest, album of nummer" aria-label="Zoeken"></div>
  <div id="view"></div>
 </main>
 <aside id="side" hidden aria-label="Wachtrij"></aside>
@@ -324,10 +325,30 @@ function cover(t,name){const n=name||t?.al||"";const ini=n.split(/\s+/).filter(B
 const keyf={title:t=>t.title,artist:t=>sk(t.ar),album:t=>t.al,dur:t=>t.dur,fmt:t=>t.codec};
 function sorted(ts){const f=keyf[sort.k]||keyf.artist;return [...ts].sort((a,b)=>{const x=f(a),y=f(b);
  return sort.d*(typeof x==="number"?x-y:coll.compare(x,y))||coll.compare(a.al,b.al)||a.dn-b.dn||a.track-b.track||coll.compare(a.title,b.title)})}
-function go(r){route=r;store("route2",r);$("#q").value="";render()}
+/* Terug: elke stap onthoudt pagina, zoekopdracht en plek. Hoezen buiten beeld hebben een geschatte hoogte,
+   dus de plek is niet alleen een scrollstand maar ook het bovenste zichtbare album (of de artiest). */
+let hist=[],sq="";
+const exists=r=>r.v==="album"?albums.has(r.k):r.v==="artist"?artists.has(r.n):r.v!=="pl"||user.playlists.some(p=>p.id===r.id);
+const CARDS="#view .grid button,#view .artists button",ident=b=>b.dataset.al!==undefined?"al"+b.dataset.al:"ar"+b.dataset.ar;
+function place(){const v=$("#view"),r=v.getBoundingClientRect(),c=[...document.querySelectorAll(CARDS)].find(b=>{const x=b.getBoundingClientRect();return x.bottom>r.top&&x.top<r.bottom}),l=$("#list"),e=c||l;
+ return{route,q:sq,more,y:v.scrollTop,id:c&&ident(c),dy:e?e.getBoundingClientRect().top-r.top:0}}
+function leave(x){hist.push({...place(),...x});if(hist.length>100)hist.shift()}
+function go(r){if(sq||JSON.stringify(r)!==JSON.stringify(route))leave();clearTimeout(qt);route=r;store("route2",r);$("#q").value=sq="";render()}
+function back(){
+ let h;do h=hist.pop();while(h&&!h.q&&!exists(h.route));if(!h)return render(true);
+ clearTimeout(qt);route=h.route;store("route2",route);$("#q").value=sq=h.q;more=h.more;render();
+ const v=$("#view");v.scrollTop=h.y;let n=5;
+ const fix=()=>{if(route!==h.route||sq!==h.q)return;const e=h.id?[...document.querySelectorAll(CARDS)].find(b=>ident(b)===h.id):$("#list");
+  if(e&&h.y)v.scrollTop+=e.getBoundingClientRect().top-v.getBoundingClientRect().top-h.dy;rows();if(--n)requestAnimationFrame(fix)};fix()}
+/* Beginnen met zoeken telt als een stap; het zoekveld leegmaken gaat terug naar de plek van daarvoor. */
+function search(){const q=$("#q").value.trim();if(q===sq)return;
+ if(!q&&hist.at(-1)?.search)return back();
+ if(!sq)leave({search:true});sq=q;more=false;render()}
+
 
 function render(keep){
  const v=$("#view"),q=$("#q").value.trim(),y=v.scrollTop;
+ $("#back").disabled=!hist.some(h=>h.q||exists(h.route));
  document.querySelectorAll("nav [data-go]").forEach(b=>b.setAttribute("aria-current",!q&&b.dataset.go===route.v));
  $("#lists").innerHTML=user.playlists.map(p=>`<button class="cut" data-pl="${esc(p.id)}" aria-current="${!q&&route.v==="pl"&&route.id===p.id}">${esc(p.name)}</button>`).join("");
  if(!all.length){
@@ -481,10 +502,11 @@ $("#seek").oninput=e=>{seeking=true;const p=au(),d=isFinite(p.duration)?p.durati
 $("#seek").onchange=e=>{const p=au();seeking=false;if(isFinite(p.duration))p.currentTime=e.target.value/1000*p.duration};
 let vol=store("vol")??80,muted=false;function setVol(){const x=muted?0:vol;P.forEach(p=>p.volume=(x/100)**2);$("#vol").value=x;$("#vol").style.setProperty("--p",x+"%");$("#mute").setAttribute("aria-pressed",muted);store("vol",vol)}
 $("#vol").oninput=e=>{vol=+e.target.value;muted=false;setVol()};$("#mute").onclick=()=>{muted=!muted;setVol()};
-let qt;$("#q").oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{more=false;render()},90)};
+let qt;$("#q").oninput=()=>{clearTimeout(qt);qt=setTimeout(search,90)};$("#back").onclick=back;
 addEventListener("keydown",e=>{
- if(e.key==="Escape"){$("#menu").hidden=true;if(e.target.id==="q"){e.target.value="";render();e.target.blur()}}
+ if(e.key==="Escape"){$("#menu").hidden=true;if(e.target.id==="q"){e.target.value="";search();e.target.blur()}}
  if((e.metaKey||e.ctrlKey)&&e.key==="f"){e.preventDefault();$("#q").focus();return}
+ if((e.metaKey||e.ctrlKey)&&e.key==="["&&!$("#dlg").open){e.preventDefault();$("#menu").hidden=true;back();return}
  if($("#dlg").open||(e.target.tagName==="INPUT"&&e.target.type!=="range"))return;
  const m=!$("#menu").hidden;if(m){if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();const b=[...$("#menu").querySelectorAll("button")];b[(b.indexOf(document.activeElement)+(e.key==="ArrowDown"?1:-1)+b.length)%b.length].focus()}return}
  const r=e.target.closest?.(".row");
