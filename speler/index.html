@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mijn Muziek</title>
+<title>Plaintune</title>
 <link rel="icon" href="/icon.png">
 <style>
 :root{color-scheme:light dark;
@@ -183,6 +183,19 @@ dialog input:not([type=checkbox]){width:100%;padding:8px 12px;border-radius:8px;
 <dialog id="dlg"></dialog>
 <script>
 "use strict";
+/* Taal: het Mac-venster geeft ?lang= mee, een browser volgt zijn eigen taal. Nederlands of anders Engels. */
+const NL=(new URLSearchParams(location.search).get("lang")||navigator.language).toLowerCase().startsWith("nl"),tx=(nl,en)=>NL?nl:en,LOC=NL?"nl":"en";
+if(!NL){
+ const EN={"Bibliotheek":"Library","Artiesten":"Artists","Nummers":"Songs","Favorieten":"Favorites","Afspeellijsten":"Playlists","Nieuwe afspeellijst":"New playlist","Muziekmappen":"Music folders",
+  "Terug":"Back","Terug (⌘[)":"Back (⌘[)","Zoek een artiest, album of nummer":"Search for an artist, album or song","Zoeken":"Search","Wachtrij":"Queue","Willekeurige volgorde":"Shuffle","Vorige":"Previous",
+  "Afspelen":"Play","Volgende":"Next","Positie in nummer":"Position in song","Geluid dempen":"Mute"};
+ document.documentElement.lang="en";
+ for(const e of document.querySelectorAll("body *")){
+  for(const a of ["aria-label","title","placeholder"])if(EN[e.getAttribute(a)])e.setAttribute(a,EN[e.getAttribute(a)]);
+  if(!e.children.length&&EN[e.textContent])e.textContent=EN[e.textContent]}
+}
+const ERR={size:tx("Deze afbeelding is te groot (maximaal 25 MB).","This image is too large (25 MB maximum)."),type:tx("Kies een jpg-, png- of webp-afbeelding.","Choose a JPG, PNG or WebP image."),
+ path:tx("Die map bestaat niet. Controleer het pad.","That folder doesn't exist. Check the path.")};
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const I={play:'<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>',
  heart:'<svg viewBox="0 0 24 24"><path d="M12 21C5 15 2 12 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 7-10 13z"/></svg>',
@@ -192,10 +205,10 @@ const I={play:'<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',pause:'
  rep1:'<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2zM11 9h2v6h-1.500v-4.200H11z"/></svg>'};
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch{return null}};
 const time=s=>{s=Math.max(0,Math.floor(s||0));const h=s/3600|0,m=(s/60|0)%60,x=String(s%60).padStart(2,"0");return h?`${h}:${String(m).padStart(2,"0")}:${x}`:`${m}:${x}`};
-const long=s=>{const m=Math.round(s/60);return m<60?m+" min":`${m/60|0} u ${m%60} min`};
-const count=n=>n===1?"1 nummer":n.toLocaleString("nl")+" nummers";
-const coll=new Intl.Collator("nl",{numeric:true,sensitivity:"base"}),fold=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-const post=(u,d={})=>fetch(u,{method:"POST",headers:{"X-Mijn-Muziek":"1"},body:JSON.stringify(d)}).then(r=>r.json());
+const long=s=>{const m=Math.round(s/60);return m<60?m+" min":`${m/60|0} ${tx("u","h")} ${m%60} min`};
+const count=n=>n===1?tx("1 nummer","1 song"):n.toLocaleString(LOC)+tx(" nummers"," songs");
+const coll=new Intl.Collator(LOC,{numeric:true,sensitivity:"base"}),fold=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const post=(u,d={})=>fetch(u,{method:"POST",headers:{"X-Plaintune":"1"},body:JSON.stringify(d)}).then(r=>r.json());
 let T=new Map,all=[],albums=new Map,artists=new Map,user={favorites:[],playlists:[]},favs=new Set,srv=null,version=-1;
 let route=store("route2")||{v:"albums"},sort=store("sort")||{k:"artist",d:1},shown=[];
 let Q=store("queue")||{ids:[],pos:-1,orig:null},shuffle=!!Q.orig,repeat=store("repeat")||"off";
@@ -211,13 +224,13 @@ const coverUrl=t=>{if(!t)return"";const a=albums.get(t.ak),o=artOf(a);return a?.
 async function loadArt(){artV=srv?.art??-1;try{const d=await (await fetch("/api/art")).json();art=d.art;autoArt=d.auto}catch{art={}}render(true);nowUI()}
 const artless=()=>[...albums.values()].filter(a=>a.o!==LOOSE&&!a.c&&!artOf(a));
 async function findArt(retry){
- if(!srv?.app)return toast("Sluit dit venster en open Mijn Muziek opnieuw om de update af te ronden.");
+ if(!srv?.app)return toast(tx("Sluit dit venster en open Plaintune opnieuw om de update af te ronden.","Close this window and reopen Plaintune to finish the update."));
  if(!retry&&(!autoArt||srv.scanning))return;
  const l=artless().sort((a,b)=>(a.kind==="single")-(b.kind==="single")).map(a=>({key:a.k,artist:a.o===VA?"":a.artist,album:a.name,various:a.o===VA}));
- if(!l.length){if(retry)toast("Alle albums hebben al een hoes.");return}
- const r=await post("/api/findart",{albums:l,retry:!!retry});if(retry)toast(r.count?`Hoezen zoeken voor ${r.count===1?"1 album":r.count+" albums"}`:"Er wordt al gezocht.")}
+ if(!l.length){if(retry)toast(tx("Alle albums hebben al een hoes.","All albums already have a cover."));return}
+ const r=await post("/api/findart",{albums:l,retry:!!retry});if(retry)toast(r.count?tx("Hoezen zoeken voor ","Looking for covers for ")+(r.count===1?"1 album":r.count+" albums"):tx("Er wordt al gezocht.","A search is already running."))}
 function pickArt(k){const i=document.createElement("input");i.type="file";i.accept="image/jpeg,image/png,image/webp";
- i.onchange=async()=>{const f=i.files[0];if(!f)return;const r=await fetch("/api/ownart?key="+encodeURIComponent(k),{method:"POST",headers:{"X-Mijn-Muziek":"1"},body:f}).then(r=>r.json()).catch(()=>({error:"De hoes kon niet worden opgeslagen."}));toast(r.error||"Hoes opgeslagen")};i.click()}
+ i.onchange=async()=>{const f=i.files[0];if(!f)return;const r=await fetch("/api/ownart?key="+encodeURIComponent(k),{method:"POST",headers:{"X-Plaintune":"1"},body:f}).then(r=>r.json()).catch(()=>({error:tx("De hoes kon niet worden opgeslagen.","The cover could not be saved.")}));toast(ERR[r.error]||r.error||tx("Hoes opgeslagen","Cover saved"))};i.click()}
 /* Zoektekst: per woord zonder leestekens ("AC/DC" wordt "acdc"), plus een variant met spaties ("ac dc"). */
 const plain=s=>fold(s).replace(/ø/g,"o").replace(/æ/g,"ae").replace(/ß/g,"ss").replace(/(?<=\w)\$|\$(?=\w)/g,"s").replace(/(?<=\w)!(?=\w)/g,"i");
 const words=s=>plain(s).split(/\s+/).map(w=>w.replace(/[^\p{L}\p{N}]/gu,"")).filter(Boolean);
@@ -246,13 +259,13 @@ function organize(ts){
   if(t.aa&&t.aa!==VA&&t.albumartist){const n=tidy(t.albumartist).split(FEAT)[0].trim();let l=spell.get(t.aa);if(!l)spell.set(t.aa,l=[]);l.push(n)}
  }
  const names=new Map([...spell].map(([k,l])=>{const m=most(l),c=m.filter(([n])=>n!==n.toLowerCase());return [k,(c[0]||m[0])[0]]}));
- const nm=k=>names.get(k)||"Onbekende artiest";
+ const nm=k=>names.get(k)||tx("Onbekende artiest","Unknown artist");
  // 2. Albumnaam los van "CD 2", en nummers met dezelfde albumnaam bij elkaar
  const byName=new Map;
  for(const t of ts){
   t.ar=nm(t.mk)+(t.mk&&t.feat?" feat. "+t.feat:"");
   let al=(t.album||t.folder||"").trim();t.dn=t.disc||1;
-  if(!al||NOALB.test(al)){t.an="Losse nummers";t.nk=LOOSE}
+  if(!al||NOALB.test(al)){t.an=tx("Losse nummers","Loose songs");t.nk=LOOSE}
   else{const m=al.match(DISC);if(m&&al.slice(0,m.index).trim()){t.dn=+m[1];al=al.slice(0,m.index).trim()}t.an=al;t.nk=words(al).join("")||al}
   let l=byName.get(t.nk);if(!l)byName.set(t.nk,l=[]);l.push(t);
  }
@@ -279,7 +292,7 @@ function organize(ts){
    s.push(t);seen.set(k,s);keep.push(t);
   }
   a.ts=keep.sort((x,y)=>a.o===LOOSE?coll.compare(x.ar,y.ar)||coll.compare(x.nt,y.nt):x.dn-y.dn||x.track-y.track||coll.compare(x.nt,y.nt));
-  a.name=most(keep.map(t=>t.an))[0][0];a.artist=a.o===VA?"Diverse artiesten":a.o===LOOSE?"Zonder album":nm(a.o);
+  a.name=most(keep.map(t=>t.an))[0][0];a.artist=a.o===VA?tx("Diverse artiesten","Various artists"):a.o===LOOSE?tx("Zonder album","No album"):nm(a.o);
   a.year=most(keep.map(t=>t.year).filter(Boolean))[0]?.[0]||0;a.c=keep.find(t=>t.hascover);
   a.discs=new Set(keep.map(t=>t.dn)).size;a.kind=a.o===LOOSE||(a.o!==VA&&keep.length<3)?"single":a.o===VA?"mix":"album";
   a.s=index(a.name+" "+a.artist);
@@ -294,28 +307,28 @@ function organize(ts){
 }
 const sk=s=>s.replace(/^the /i,"");
 const letter=s=>{const c=plain(sk(s)).replace(/[^\p{L}\p{N}]/gu,"")[0]||"#";return /[a-z]/.test(c)?c.toUpperCase():"#"};
-const rail=ls=>`<div class="rail" aria-label="Spring naar letter">${["#",..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(l=>`<button data-l="${l}"${ls.has(l)?"":" disabled"}>${l}</button>`).join("")}</div>`;
+const rail=ls=>`<div class="rail" aria-label="${tx("Spring naar letter","Jump to letter")}">${["#",..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(l=>`<button data-l="${l}"${ls.has(l)?"":" disabled"}>${l}</button>`).join("")}</div>`;
 function albumsView(){
  const k=asort,c={artist:(a,b)=>coll.compare(sk(a.artist),sk(b.artist))||a.year-b.year||coll.compare(a.name,b.name),name:(a,b)=>coll.compare(sk(a.name),sk(b.name)),year:(a,b)=>b.year-a.year||coll.compare(a.name,b.name)}[k];
  const g=x=>[...albums.values()].filter(a=>a.kind===x).sort(c),A=g("album"),M=g("mix").sort((a,b)=>coll.compare(a.name,b.name)),S=g("single").sort((a,b)=>(a.o===LOOSE?-1:0)-(b.o===LOOSE?-1:0)||c(a,b));
  const L=a=>letter(k==="name"?a.name:a.artist);
- return `<div class="bar"><h1>Albums</h1><div class="seg" role="group" aria-label="Sorteren">${[["artist","Artiest"],["name","Titel"],["year","Jaar"]].map(([v,n])=>`<button data-as="${v}" aria-pressed="${v===k}">${n}</button>`).join("")}</div></div>`
+ return `<div class="bar"><h1>Albums</h1><div class="seg" role="group" aria-label="${tx("Sorteren","Sort")}">${[["artist",tx("Artiest","Artist")],["name",tx("Titel","Title")],["year",tx("Jaar","Year")]].map(([v,n])=>`<button data-as="${v}" aria-pressed="${v===k}">${n}</button>`).join("")}</div></div>`
  +(k!=="year"&&A.length>20?rail(new Set(A.map(L))):"")+grid(A,k==="year"?null:L)
- +(M.length?`<h2 class="sec">Verzamelalbums</h2>${grid(M)}`:"")+(S.length?`<h2 class="sec">Singles en losse nummers</h2>${grid(S)}`:"");
+ +(M.length?`<h2 class="sec">${tx("Verzamelalbums","Compilations")}</h2>${grid(M)}`:"")+(S.length?`<h2 class="sec">${tx("Singles en losse nummers","Singles and loose songs")}</h2>${grid(S)}`:"");
 }
 function artistsView(){
  const l=[...artists.values()].sort((a,b)=>coll.compare(sk(a.name),sk(b.name))),A=l.filter(r=>r.main),B=l.filter(r=>!r.main);
- return `<h1>Artiesten</h1>${A.length>20?rail(new Set(A.map(r=>letter(r.name)))):""}${agrid(A,r=>letter(r.name))}`+(B.length?`<h2 class="sec">Alleen losse nummers</h2><div class="artists">${B.map(r=>`<button data-ar="${esc(r.k)}"><span class="cut">${esc(r.name)}</span><span class="dim">${r.ts.length}</span></button>`).join("")}</div>`:"");
+ return `<h1>${tx("Artiesten","Artists")}</h1>${A.length>20?rail(new Set(A.map(r=>letter(r.name)))):""}${agrid(A,r=>letter(r.name))}`+(B.length?`<h2 class="sec">${tx("Alleen losse nummers","Loose songs only")}</h2><div class="artists">${B.map(r=>`<button data-ar="${esc(r.k)}"><span class="cut">${esc(r.name)}</span><span class="dim">${r.ts.length}</span></button>`).join("")}</div>`:"");
 }
 const agrid=(rs,L)=>{let p;return '<div class="grid">'+rs.map(r=>{const l=L?.(r),m=l!==p?` data-at="${l}"`:"";p=l;const n=r.as.filter(a=>a.kind==="album").length,a=r.as.find(a=>a.c||artOf(a));return `<button class="card round" data-ar="${esc(r.k)}"${L?m:""}>${cover(a?.c||a?.ts[0]||r.ts[0],r.name)}<b class="cut">${esc(r.name)}</b><span class="dim cut" style="display:block">${n?n===1?"1 album":n+" albums":count(r.ts.length)}</span></button>`}).join("")+"</div>"};
 function searchView(q){
- const w=words(q);if(!w.length)return table("<h1>Niets gevonden</h1>",[]);
+ const w=words(q);if(!w.length)return table(`<h1>${tx("Niets gevonden","Nothing found")}</h1>`,[]);
  const hit=s=>w.every(x=>s.includes(x)),j=w.join(""),rank=s=>{s=words(s).join("");return s===j?0:s.startsWith(j)?1:2};
  const R=[...artists.values()].filter(r=>hit(r.s)).sort((a,b)=>rank(a.name)-rank(b.name)||b.main-a.main||b.ts.length-a.ts.length),
   B=[...albums.values()].filter(a=>a.o!==LOOSE&&hit(a.s)).sort((a,b)=>rank(a.name)-rank(b.name)||(a.kind==="single")-(b.kind==="single")||coll.compare(sk(a.artist),sk(b.artist))||a.year-b.year),
   N=sorted(all.filter(t=>hit(t.s))).sort((a,b)=>hit(b.ts)-hit(a.ts));
- if(!R.length&&!B.length&&!N.length)return table('<h1>Niets gevonden</h1><p class="dim">Probeer een deel van de titel, de artiest of het album.</p>',[]);
- table((R.length?`<h2 class="sec first">Artiesten</h2>${agrid(R.slice(0,6))}`:"")+(B.length?`<h2 class="sec${R.length?"":" first"}">Albums</h2>${grid(B.slice(0,more?1e9:12))}${B.length>12&&!more?`<div class="acts"><button class="btn" data-act="more">Toon alle ${B.length} albums</button></div>`:""}`:"")+(N.length?`<h2 class="sec">${N.length===1?"1 nummer":N.length.toLocaleString("nl")+" nummers"}</h2>`:""),N);
+ if(!R.length&&!B.length&&!N.length)return table(`<h1>${tx("Niets gevonden","Nothing found")}</h1><p class="dim">${tx("Probeer een deel van de titel, de artiest of het album.","Try part of the title, the artist or the album.")}</p>`,[]);
+ table((R.length?`<h2 class="sec first">${tx("Artiesten","Artists")}</h2>${agrid(R.slice(0,6))}`:"")+(B.length?`<h2 class="sec${R.length?"":" first"}">Albums</h2>${grid(B.slice(0,more?1e9:12))}${B.length>12&&!more?`<div class="acts"><button class="btn" data-act="more">${tx("Toon alle","Show all")} ${B.length} albums</button></div>`:""}`:"")+(N.length?`<h2 class="sec">${count(N.length)}</h2>`:""),N);
 }
 let asort=store("asort")||"artist",more=false;
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
@@ -353,39 +366,39 @@ function render(keep){
  $("#lists").innerHTML=user.playlists.map(p=>`<button class="cut" data-pl="${esc(p.id)}" aria-current="${!q&&route.v==="pl"&&route.id===p.id}">${esc(p.name)}</button>`).join("");
  if(!all.length){
   shown=[];
-  if(srv?.scanning)v.innerHTML='<div class="empty"><h1>Je muziek wordt ingelezen</h1><p>De eerste nummers verschijnen zo.</p></div>';
-  else if(srv&&!srv.folders.length)v.innerHTML=`<div class="empty"><h1>Waar staat je muziek?</h1><p>Kies de map met je muziekbestanden. Submappen gaan vanzelf mee en aan je bestanden verandert niets.</p><div class="acts"><button class="btn main" data-act="choose">Kies muziekmap</button></div></div>`;
-  else if(srv)v.innerHTML=`<div class="empty"><h1>Geen muziek gevonden</h1><p>${srv.missing.length?"De muziekmap is niet bereikbaar. Sluit de schijf aan en scan opnieuw.":"In de gekozen map staan geen bestanden die de speler kan afspelen."}</p><div class="acts"><button class="btn main" data-act="choose">Kies een andere map</button><button class="btn" data-act="rescan">Scan opnieuw</button></div></div>`;
+  if(srv?.scanning)v.innerHTML=`<div class="empty"><h1>${tx("Je muziek wordt ingelezen","Reading your music")}</h1><p>${tx("De eerste nummers verschijnen zo.","The first songs will appear shortly.")}</p></div>`;
+  else if(srv&&!srv.folders.length)v.innerHTML=`<div class="empty"><h1>${tx("Waar staat je muziek?","Where is your music?")}</h1><p>${tx("Kies de map met je muziekbestanden. Submappen gaan vanzelf mee en aan je bestanden verandert niets.","Choose the folder with your music files. Subfolders are included and your files are never changed.")}</p><div class="acts"><button class="btn main" data-act="choose">${tx("Kies muziekmap","Choose music folder")}</button></div></div>`;
+  else if(srv)v.innerHTML=`<div class="empty"><h1>${tx("Geen muziek gevonden","No music found")}</h1><p>${srv.missing.length?tx("De muziekmap is niet bereikbaar. Sluit de schijf aan en scan opnieuw.","The music folder can't be reached. Connect the drive and scan again."):tx("In de gekozen map staan geen bestanden die de speler kan afspelen.","The chosen folder has no files the player can play.")}</p><div class="acts"><button class="btn main" data-act="choose">${tx("Kies een andere map","Choose another folder")}</button><button class="btn" data-act="rescan">${tx("Scan opnieuw","Scan again")}</button></div></div>`;
   return}
  if(q)searchView(q);
  else if(route.v==="albums"){shown=[];v.innerHTML=albumsView()}
  else if(route.v==="artists"){shown=[];v.innerHTML=artistsView()}
- else if(route.v==="album"&&albums.has(route.k)){const a=albums.get(route.k),own=a.o===LOOSE?acts():acts().replace("</div>",`<button class="btn" data-act="pickart">Kies eigen hoes</button>${artOf(a)?`<button class="btn" data-act="noart">Haal hoes weg</button>`:""}</div>`);
-  table(`<div class="head">${cover(a.c||a.ts[0],a.name)}<div><h1>${esc(a.name)}</h1><div>${artists.has(a.o)?`<button data-ar="${esc(a.o)}">${esc(a.artist)}</button>`:esc(a.artist)}</div><div class="dim">${[a.year||"",a.discs>1?a.discs+" cd's":"",count(a.ts.length),long(a.ts.reduce((s,t)=>s+t.dur,0))].filter(Boolean).join(", ")}</div>${own}</div></div>`,a.ts,false,true)}
+ else if(route.v==="album"&&albums.has(route.k)){const a=albums.get(route.k),own=a.o===LOOSE?acts():acts().replace("</div>",`<button class="btn" data-act="pickart">${tx("Kies eigen hoes","Choose cover")}</button>${artOf(a)?`<button class="btn" data-act="noart">${tx("Haal hoes weg","Remove cover")}</button>`:""}</div>`);
+  table(`<div class="head">${cover(a.c||a.ts[0],a.name)}<div><h1>${esc(a.name)}</h1><div>${artists.has(a.o)?`<button data-ar="${esc(a.o)}">${esc(a.artist)}</button>`:esc(a.artist)}</div><div class="dim">${[a.year||"",a.discs>1?a.discs+tx(" cd's"," CDs"):"",count(a.ts.length),long(a.ts.reduce((s,t)=>s+t.dur,0))].filter(Boolean).join(", ")}</div>${own}</div></div>`,a.ts,false,true)}
  else if(route.v==="artist"&&artists.has(route.n)){const r=artists.get(route.n),own=new Set(r.as.flatMap(a=>a.ts)),o=[...own,...r.ts.filter(t=>!own.has(t))];
-  table(`<h1>${esc(r.name)}</h1><div class="dim">${count(o.length)}</div>${acts()}${r.as.length?`<div style="height:14px"></div>${grid(r.as,null,true)}`:""}<h2 class="sec">Alle nummers</h2>`,o)}
+  table(`<h1>${esc(r.name)}</h1><div class="dim">${count(o.length)}</div>${acts()}${r.as.length?`<div style="height:14px"></div>${grid(r.as,null,true)}`:""}<h2 class="sec">${tx("Alle nummers","All songs")}</h2>`,o)}
  else if(route.v==="favs"){const ts=user.favorites.map(i=>T.get(i)).filter(Boolean);
-  table(`<h1>Favorieten</h1>`+(ts.length?`<div class="dim">${count(ts.length)}</div>${acts()}<br>`:`<p class="dim">Klik op het hartje bij een nummer om het hier te bewaren.</p>`),ts)}
+  table(`<h1>${tx("Favorieten","Favorites")}</h1>`+(ts.length?`<div class="dim">${count(ts.length)}</div>${acts()}<br>`:`<p class="dim">${tx("Klik op het hartje bij een nummer om het hier te bewaren.","Click the heart next to a song to keep it here.")}</p>`),ts)}
  else if(route.v==="pl"&&user.playlists.some(p=>p.id===route.id)){const p=user.playlists.find(p=>p.id===route.id),ts=p.ids.map(i=>T.get(i)).filter(Boolean);
-  table(`<h1>${esc(p.name)}</h1><div class="dim">${ts.length?count(ts.length)+", "+long(ts.reduce((s,t)=>s+t.dur,0)):"Nog leeg. Voeg nummers toe via de drie puntjes bij een nummer."}</div><div class="acts">${ts.length?'<button class="btn main" data-act="all">Afspelen</button><button class="btn" data-act="mix">Shuffle</button>':""}<button class="btn" data-act="rename">Naam wijzigen</button><button class="btn" data-act="delpl">Verwijderen</button></div><br>`,ts)}
- else table(`<h1>Nummers</h1><div class="dim">${count(all.length)}</div>${acts()}<br>`,sorted(all),true);
+  table(`<h1>${esc(p.name)}</h1><div class="dim">${ts.length?count(ts.length)+", "+long(ts.reduce((s,t)=>s+t.dur,0)):tx("Nog leeg. Voeg nummers toe via de drie puntjes bij een nummer.","Still empty. Add songs with the three dots next to a song.")}</div><div class="acts">${ts.length?`<button class="btn main" data-act="all">${tx("Afspelen","Play")}</button><button class="btn" data-act="mix">Shuffle</button>`:""}<button class="btn" data-act="rename">${tx("Naam wijzigen","Rename")}</button><button class="btn" data-act="delpl">${tx("Verwijderen","Delete")}</button></div><br>`,ts)}
+ else table(`<h1>${tx("Nummers","Songs")}</h1><div class="dim">${count(all.length)}</div>${acts()}<br>`,sorted(all),true);
  v.scrollTop=keep?y:0;rows();
 }
-const acts=()=>'<div class="acts"><button class="btn main" data-act="all">Afspelen</button><button class="btn" data-act="mix">Shuffle</button></div>';
+const acts=()=>`<div class="acts"><button class="btn main" data-act="all">${tx("Afspelen","Play")}</button><button class="btn" data-act="mix">Shuffle</button></div>`;
 const grid=(as,L,yr)=>{let p;return '<div class="grid">'+as.map(a=>{const l=L?.(a),m=L&&l!==p?` data-at="${l}"`:"";p=l;return `<button class="card" data-al="${esc(a.k)}"${m}>${cover(a.c||a.ts[0],a.name)}<b class="cut" title="${esc(a.name)}">${esc(a.name)}</b><span class="dim cut" style="display:block">${yr?a.year||count(a.ts.length):esc(a.artist)+(asort==="year"&&a.year?", "+a.year:"")}</span></button>`}).join("")+"</div>"};
 let useTrack=false;
 function table(head,ts,sortable,tr){
  shown=ts;useTrack=!!tr;const h=(k,l,c="")=>sortable?`<button class="${c}" data-sort="${k}" aria-pressed="${sort.k===k}">${l}${sort.k===k?(sort.d>0?" ↑":" ↓"):""}</button>`:`<span class="dim ${c}">${l}</span>`;
- $("#view").innerHTML=head+(ts.length?`<div class="cols"><span></span>${h("title","Titel")}${h("artist","Artiest","c-ar")}${h("album","Album","c-al")}${h("fmt","Type","c-f")}${h("dur","Duur","r")}<span></span></div><div id="list" style="height:${ts.length*44}px"></div>`:"");
+ $("#view").innerHTML=head+(ts.length?`<div class="cols"><span></span>${h("title",tx("Titel","Title"))}${h("artist",tx("Artiest","Artist"),"c-ar")}${h("album","Album","c-al")}${h("fmt","Type","c-f")}${h("dur",tx("Duur","Time"),"r")}<span></span></div><div id="list" style="height:${ts.length*44}px"></div>`:"");
 }
 /* Alleen zichtbare rijen tekenen, zodat ook tienduizenden nummers vlot blijven. */
 function rows(){
  const l=$("#list");if(!l)return;const v=$("#view"),o=v.scrollTop-l.offsetTop,a=Math.max(0,(o/44|0)-8),b=Math.min(shown.length,Math.ceil((o+v.clientHeight)/44)+8);
  const c=curId(),f=document.activeElement?.closest?.(".row")?.dataset.i;let h="";
- for(let i=a;i<b;i++){const t=shown[i];h+=`<div class="row${t.id===c?" on":""}" style="top:${i*44}px" tabindex="0" data-i="${i}"><button class="n" tabindex="-1" data-r="play" aria-label="Speel ${esc(t.title)}"><span>${useTrack?t.track||"":i+1}</span>${I.play}</button><span class="t cut">${esc(t.title)}</span><span class="c-ar cut">${esc(t.ar)}</span><span class="c-al cut dim">${esc(t.al)}</span><span class="c-f dim" title="${esc(quality(t))}" style="font-size:13px">${esc(t.codec.toUpperCase())}</span><span class="r">${time(t.dur)}</span><span class="x"><button class="fav${favs.has(t.id)?" yes":""}" data-r="fav" aria-pressed="${favs.has(t.id)}" aria-label="Favoriet">${I.heart}</button><button class="more" data-r="more" aria-label="Meer opties">${I.more}</button></span></div>`}
+ for(let i=a;i<b;i++){const t=shown[i];h+=`<div class="row${t.id===c?" on":""}" style="top:${i*44}px" tabindex="0" data-i="${i}"><button class="n" tabindex="-1" data-r="play" aria-label="${tx("Speel","Play")} ${esc(t.title)}"><span>${useTrack?t.track||"":i+1}</span>${I.play}</button><span class="t cut">${esc(t.title)}</span><span class="c-ar cut">${esc(t.ar)}</span><span class="c-al cut dim">${esc(t.al)}</span><span class="c-f dim" title="${esc(quality(t))}" style="font-size:13px">${esc(t.codec.toUpperCase())}</span><span class="r">${time(t.dur)}</span><span class="x"><button class="fav${favs.has(t.id)?" yes":""}" data-r="fav" aria-pressed="${favs.has(t.id)}" aria-label="${tx("Favoriet","Favorite")}">${I.heart}</button><button class="more" data-r="more" aria-label="${tx("Meer opties","More options")}">${I.more}</button></span></div>`}
  l.innerHTML=h;if(f!==undefined)l.querySelector(`[data-i="${f}"]`)?.focus({preventScroll:true});
 }
-const quality=t=>[t.codec.toUpperCase(),t.bits?t.bits+" bit":"",t.rate?(t.rate/1000).toLocaleString("nl")+" kHz":"",t.kbps?t.kbps+" kbps":""].filter(Boolean).join(", ");
+const quality=t=>[t.codec.toUpperCase(),t.bits?t.bits+" bit":"",t.rate?(t.rate/1000).toLocaleString(LOC)+" kHz":"",t.kbps?t.kbps+" kbps":""].filter(Boolean).join(", ");
 $("#view").addEventListener("scroll",()=>requestAnimationFrame(rows),{passive:true});addEventListener("resize",rows);
 
 /* ---- afspelen: twee spelers, zodat het volgende nummer klaarstaat ---- */
@@ -428,51 +441,51 @@ P.forEach((p,n)=>{
  p.onerror=()=>{const t=T.get(p.dataset.id);if(!t||!p.getAttribute("src"))return;
   if(!p.src.includes("convert")){p.src=`/audio/${t.id}?convert=1`;p.load();if(n===A&&want)p.play().catch(()=>{});return}
   if(n!==A)return;
-  toast(`${t.title} (${t.codec.toUpperCase()}) kan niet worden afgespeeld. Voor sommige zeldzame bestandstypen is ffmpeg nodig.`);
+  toast(`${t.title} (${t.codec.toUpperCase()}) `+tx("kan niet worden afgespeeld. Voor sommige zeldzame bestandstypen is ffmpeg nodig.","can't be played. Some rare file types need ffmpeg."));
   if(++errs<5&&want&&nextPos()>=0){Q.pos=nextPos();start()}else{want=false;playUI()}};
 });
 let seeking=false;
 function timeUI(){const p=au(),t=cur(),d=isFinite(p.duration)?p.duration:t?.dur||0;if(!seeking){const x=d?p.currentTime/d:0;$("#seek").value=x*1000;$("#seek").style.setProperty("--p",x*100+"%");$("#cur").textContent=time(p.currentTime)}
- $("#tot").textContent=time(d);$("#seek").setAttribute("aria-valuetext",`${time(p.currentTime)} van ${time(d)}`);
+ $("#tot").textContent=time(d);$("#seek").setAttribute("aria-valuetext",`${time(p.currentTime)} ${tx("van","of")} ${time(d)}`);
  if("mediaSession" in navigator&&d)try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(p.currentTime,d)})}catch{}}
 setInterval(()=>{if(!au().paused)store("time",au().currentTime)},3000);
 addEventListener("pagehide",()=>{if(au().dataset?.id)store("time",au().currentTime)});
-function playUI(){const on=!au().paused&&!!cur();$("#play").innerHTML=on?I.pause:I.play;$("#play").setAttribute("aria-label",on?"Pauzeren":"Afspelen");
+function playUI(){const on=!au().paused&&!!cur();$("#play").innerHTML=on?I.pause:I.play;$("#play").setAttribute("aria-label",on?tx("Pauzeren","Pause"):tx("Afspelen","Play"));
  if("mediaSession" in navigator)navigator.mediaSession.playbackState=on?"playing":"paused";
- const t=cur();document.title=on&&t?`${t.title} – ${t.ar}`:"Mijn Muziek"}
+ const t=cur();document.title=on&&t?`${t.title} – ${t.ar}`:"Plaintune"}
 function nowUI(){
- const t=cur();$("#now").innerHTML=t?`${cover(t)}<div style="min-width:0"><b class="cut">${esc(t.title)}</b><div class="cut dim">${t.mk?`<button data-ar="${esc(t.mk)}">${esc(t.ar)}</button>`:esc(t.ar)}</div></div><button class="ic fav${favs.has(t.id)?" yes":""}" data-favnow aria-pressed="${favs.has(t.id)}" aria-label="Favoriet">${I.heart}</button>`:'<span class="dim">Niets aan het spelen</span>';
+ const t=cur();$("#now").innerHTML=t?`${cover(t)}<div style="min-width:0"><b class="cut">${esc(t.title)}</b><div class="cut dim">${t.mk?`<button data-ar="${esc(t.mk)}">${esc(t.ar)}</button>`:esc(t.ar)}</div></div><button class="ic fav${favs.has(t.id)?" yes":""}" data-favnow aria-pressed="${favs.has(t.id)}" aria-label="${tx("Favoriet","Favorite")}">${I.heart}</button>`:`<span class="dim">${tx("Niets aan het spelen","Nothing playing")}</span>`;
  $("#shuf").setAttribute("aria-pressed",shuffle);$("#rep").innerHTML=repeat==="one"?I.rep1:I.rep;$("#rep").setAttribute("aria-pressed",repeat!=="off");
- const l={off:"Herhalen uit",all:"Alles herhalen",one:"Dit nummer herhalen"}[repeat];$("#rep").title=l;$("#rep").setAttribute("aria-label",l);
+ const l={off:tx("Herhalen uit","Repeat off"),all:tx("Alles herhalen","Repeat all"),one:tx("Dit nummer herhalen","Repeat this song")}[repeat];$("#rep").title=l;$("#rep").setAttribute("aria-label",l);
  if("mediaSession" in navigator&&t)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.ar,album:t.al,artwork:coverUrl(t)?[{src:coverUrl(t)}]:[]});
  playUI();timeUI();rows();side();
 }
 function side(){const s=$("#side");if(s.hidden)return;const t=cur(),n=Q.ids.length;
  s.innerHTML=(t?`${cover(t)}<h2>${esc(t.title)}</h2><div>${esc(t.ar)}</div><button class="dim" data-al="${esc(t.ak)}">${esc(t.al)}</button><div class="dim" style="font-size:13px;margin-top:6px">${esc(quality(t))}</div>`:"")+
- `<h3>${n-Q.pos-1>0?`Hierna, ${count(n-Q.pos-1)}`:"Er staat niets meer in de wachtrij"}</h3>`+
- Q.ids.slice(Q.pos+1,Q.pos+101).map((id,j)=>{const x=T.get(id),i=Q.pos+1+j;return x?`<div class="qi"><button data-qp="${i}"><span class="cut" style="display:block">${esc(x.title)}</span><small class="cut">${esc(x.ar)}</small></button><button data-qx="${i}" aria-label="Haal ${esc(x.title)} uit de wachtrij">${I.x}</button></div>`:""}).join("")}
+ `<h3>${n-Q.pos-1>0?tx("Hierna, ","Up next, ")+count(n-Q.pos-1):tx("Er staat niets meer in de wachtrij","The queue is empty")}</h3>`+
+ Q.ids.slice(Q.pos+1,Q.pos+101).map((id,j)=>{const x=T.get(id),i=Q.pos+1+j;return x?`<div class="qi"><button data-qp="${i}"><span class="cut" style="display:block">${esc(x.title)}</span><small class="cut">${esc(x.ar)}</small></button><button data-qx="${i}" aria-label="${NL?`Haal ${esc(x.title)} uit de wachtrij`:`Remove ${esc(x.title)} from the queue`}">${I.x}</button></div>`:""}).join("")}
 
 /* ---- menu, lijsten, dialogen ---- */
 let tt;function toast(m){const e=$("#toast");e.textContent=m;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,4500)}
-const saveUser=()=>post("/api/user",user).catch(()=>toast("Opslaan lukte niet. Open de speler opnieuw."));
+const saveUser=()=>post("/api/user",user).catch(()=>toast(tx("Opslaan lukte niet. Open de speler opnieuw.","Saving failed. Reopen the player.")));
 function fav(id){if(favs.delete(id))user.favorites=user.favorites.filter(x=>x!==id);else{favs.add(id);user.favorites.push(id)}saveUser();nowUI();if(route.v==="favs"&&!$("#q").value)render(true)}
-function enqueue(id,now){if(!Q.ids.length)return playList([T.get(id)],0);const at=now?Q.pos+1:Q.ids.length;Q.ids.splice(at,0,id);if(Q.orig)Q.orig.push(id);saveQ();side();toast(now?"Speelt hierna":"Toegevoegd aan de wachtrij")}
+function enqueue(id,now){if(!Q.ids.length)return playList([T.get(id)],0);const at=now?Q.pos+1:Q.ids.length;Q.ids.splice(at,0,id);if(Q.orig)Q.orig.push(id);saveQ();side();toast(now?tx("Speelt hierna","Playing next"):tx("Toegevoegd aan de wachtrij","Added to the queue"))}
 function menu(i,x,y){
  const t=shown[i],m=$("#menu"),pl=route.v==="pl"&&!$("#q").value&&user.playlists.find(p=>p.id===route.id);
- const it=[["Speel hierna",()=>enqueue(t.id,true)],["Zet in wachtrij",()=>enqueue(t.id)],0,["Ga naar album",()=>go({v:"album",k:t.ak})],["Ga naar artiest",()=>go({v:"artist",n:t.mk})]];
- if(srv?.mac)it.push(["Toon in Finder",()=>post("/api/reveal",{id:t.id})]);
- it.push(0);if(pl)it.push(["Haal uit deze lijst",()=>{pl.ids.splice(pl.ids.indexOf(t.id),1);saveUser();render(true)}]);
- for(const p of user.playlists)if(p!==pl)it.push([`Zet in ${p.name}`,()=>{if(p.ids.includes(t.id))return toast(`Staat al in ${p.name}`);p.ids.push(t.id);saveUser();toast(`Toegevoegd aan ${p.name}`)}]);
- it.push(["Zet in nieuwe afspeellijst…",()=>newList([t.id])]);
+ const it=[[tx("Speel hierna","Play next"),()=>enqueue(t.id,true)],[tx("Zet in wachtrij","Add to queue"),()=>enqueue(t.id)],0,[tx("Ga naar album","Go to album"),()=>go({v:"album",k:t.ak})],[tx("Ga naar artiest","Go to artist"),()=>go({v:"artist",n:t.mk})]];
+ if(srv?.mac)it.push([tx("Toon in Finder","Show in Finder"),()=>post("/api/reveal",{id:t.id})]);
+ it.push(0);if(pl)it.push([tx("Haal uit deze lijst","Remove from this playlist"),()=>{pl.ids.splice(pl.ids.indexOf(t.id),1);saveUser();render(true)}]);
+ for(const p of user.playlists)if(p!==pl)it.push([tx("Zet in ","Add to ")+p.name,()=>{if(p.ids.includes(t.id))return toast(tx("Staat al in ","Already in ")+p.name);p.ids.push(t.id);saveUser();toast(tx("Toegevoegd aan ","Added to ")+p.name)}]);
+ it.push([tx("Zet in nieuwe afspeellijst…","Add to new playlist…"),()=>newList([t.id])]);
  m.innerHTML=it.map((e,n)=>e?`<button role="menuitem" data-n="${n}">${esc(e[0])}</button>`:"<hr>").join("");m.hidden=false;
  m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+"px";m.style.top=Math.max(8,Math.min(y,innerHeight-m.offsetHeight-8))+"px";
  m.onclick=e=>{const b=e.target.closest("button");if(b){m.hidden=true;it[b.dataset.n][1]()}};m.querySelector("button").focus()}
-function ask(title,val,label,cb){const d=$("#dlg");d.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2><input value="${esc(val)}" aria-label="${esc(title)}" required><div class="acts"><button class="btn main" value="ok">${esc(label)}</button><button class="btn" value="" formnovalidate>Annuleer</button></div></form>`;
+function ask(title,val,label,cb){const d=$("#dlg");d.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2><input value="${esc(val)}" aria-label="${esc(title)}" required><div class="acts"><button class="btn main" value="ok">${esc(label)}</button><button class="btn" value="" formnovalidate>${tx("Annuleer","Cancel")}</button></div></form>`;
  d.returnValue="";d.onclose=()=>{const v=d.querySelector("input")?.value.trim();if(d.returnValue==="ok"&&v)cb(v)};d.showModal();d.querySelector("input").select()}
-function newList(ids=[]){ask("Nieuwe afspeellijst","Mijn lijst","Maak lijst",n=>{const p={id:Date.now().toString(36),name:n,ids};user.playlists.push(p);saveUser();if(ids.length){render(true);toast(`Toegevoegd aan ${n}`)}else go({v:"pl",id:p.id})})}
-async function choose(){const r=await post("/api/choose");if(r.manual)ask("Map met muziek","","Voeg map toe",async p=>{const r=await post("/api/add",{path:p});if(r.error)toast(r.error)})}
+function newList(ids=[]){ask(tx("Nieuwe afspeellijst","New playlist"),tx("Mijn lijst","My playlist"),tx("Maak lijst","Create"),n=>{const p={id:Date.now().toString(36),name:n,ids};user.playlists.push(p);saveUser();if(ids.length){render(true);toast(tx("Toegevoegd aan ","Added to ")+n)}else go({v:"pl",id:p.id})})}
+async function choose(){const r=await post("/api/choose",{lang:LOC});if(r.manual)ask(tx("Map met muziek","Music folder"),"",tx("Voeg map toe","Add folder"),async p=>{const r=await post("/api/add",{path:p});if(r.error)toast(ERR[r.error]||r.error)})}
 function foldersDlg(){const d=$("#dlg");d.onclose=null;
- d.innerHTML=`<h2>Muziekmappen</h2>${srv.folders.map(f=>`<div class="fold"><span class="cut" title="${esc(f)}">${esc(f)}${srv.missing.includes(f)?' <span class="dim">(niet bereikbaar)</span>':""}</span><button class="btn" data-rm="${esc(f)}">Haal weg</button></div>`).join("")||'<p class="dim">Nog geen map gekozen.</p>'}<p class="dim">Weghalen verwijdert geen bestanden van je Mac.${srv.drm?` ${srv.drm===1?"1 beveiligd bestand":srv.drm+" beveiligde bestanden"} van Apple Music overgeslagen: die spelen alleen in Apple Music.`:""}${hidden?` ${hidden===1?"1 dubbel nummer":hidden+" dubbele nummers"} binnen albums verborgen; de beste kwaliteit wordt getoond.`:""}</p><div class="acts"><button class="btn main" data-act="choose">Voeg map toe</button><button class="btn" data-act="rescan">Scan opnieuw</button></div><h2 style="margin-top:26px">Albumhoezen</h2><label class="chk"><input type="checkbox" id="auto"${autoArt?" checked":""}> Zoek ontbrekende hoezen online</label><p class="dim">Alleen de namen van artiest en album gaan naar iTunes en Deezer. ${artless().length===1?"1 album heeft":artless().length+" albums hebben"} nog geen hoes.</p><div class="acts"><button class="btn" data-act="findart">Zoek nu opnieuw</button><button class="btn" data-act="close">Sluit</button></div>`;d.showModal();
+ d.innerHTML=`<h2>${tx("Muziekmappen","Music folders")}</h2>${srv.folders.map(f=>`<div class="fold"><span class="cut" title="${esc(f)}">${esc(f)}${srv.missing.includes(f)?` <span class="dim">${tx("(niet bereikbaar)","(not available)")}</span>`:""}</span><button class="btn" data-rm="${esc(f)}">${tx("Haal weg","Remove")}</button></div>`).join("")||`<p class="dim">${tx("Nog geen map gekozen.","No folder chosen yet.")}</p>`}<p class="dim">${tx("Weghalen verwijdert geen bestanden van je Mac.","Removing a folder does not delete files from your Mac.")}${srv.drm?" "+(NL?`${srv.drm===1?"1 beveiligd bestand":srv.drm+" beveiligde bestanden"} van Apple Music overgeslagen: die spelen alleen in Apple Music.`:`Skipped ${srv.drm===1?"1 protected Apple Music file":srv.drm+" protected Apple Music files"}: these only play in Apple Music.`):""}${hidden?" "+(NL?`${hidden===1?"1 dubbel nummer":hidden+" dubbele nummers"} binnen albums verborgen; de beste kwaliteit wordt getoond.`:`${hidden===1?"1 duplicate song":hidden+" duplicate songs"} hidden within albums; the best quality is shown.`):""}</p><div class="acts"><button class="btn main" data-act="choose">${tx("Voeg map toe","Add folder")}</button><button class="btn" data-act="rescan">${tx("Scan opnieuw","Scan again")}</button></div><h2 style="margin-top:26px">${tx("Albumhoezen","Album covers")}</h2><label class="chk"><input type="checkbox" id="auto"${autoArt?" checked":""}> ${tx("Zoek ontbrekende hoezen online","Find missing covers online")}</label><p class="dim">${tx("Alleen de namen van artiest en album gaan naar iTunes en Deezer.","Only the artist and album names are sent to iTunes and Deezer.")} ${NL?`${artless().length===1?"1 album heeft":artless().length+" albums hebben"} nog geen hoes.`:`${artless().length===1?"1 album has":artless().length+" albums have"} no cover yet.`}</p><div class="acts"><button class="btn" data-act="findart">${tx("Zoek nu opnieuw","Search again now")}</button><button class="btn" data-act="close">${tx("Sluit","Close")}</button></div>`;d.showModal();
  $("#auto").onchange=async e=>{autoArt=e.target.checked;await post("/api/autoart",{on:autoArt}).catch(()=>{});if(autoArt)findArt()}}
 
 document.addEventListener("click",e=>{
@@ -488,8 +501,8 @@ document.addEventListener("click",e=>{
  else if(row){const i=+row.dataset.i;if(d.r==="play")playList(shown,i);if(d.r==="fav")fav(shown[i].id);if(d.r==="more"){const r=b.getBoundingClientRect();menu(i,r.right-210,r.bottom)}}
  else if(d.act){const p=user.playlists.find(p=>p.id===route.id);
   ({pickart:()=>pickArt(route.k),noart:()=>post("/api/noart",{key:route.k}),findart:()=>{$("#dlg").close();findArt(true)},more:()=>{more=true;render(true)},all:()=>playList(shown,0,false),mix:()=>playList(shown,0,true),choose:()=>{$("#dlg").close();choose()},rescan:()=>{$("#dlg").close();post("/api/rescan")},close:()=>$("#dlg").close(),
-   rename:()=>ask("Naam wijzigen",p.name,"Bewaar",n=>{p.name=n;saveUser();render(true)}),
-   delpl:()=>{const x=$("#dlg");x.innerHTML=`<form method="dialog"><h2>${esc(p.name)} verwijderen?</h2><p class="dim">De nummers zelf blijven gewoon bestaan.</p><div class="acts"><button class="btn main" value="ok">Verwijder lijst</button><button class="btn" value="">Annuleer</button></div></form>`;x.returnValue="";x.onclose=()=>{if(x.returnValue==="ok"){user.playlists=user.playlists.filter(q=>q!==p);saveUser();go({v:"songs"})}};x.showModal()}})[d.act]?.()}
+   rename:()=>ask(tx("Naam wijzigen","Rename"),p.name,tx("Bewaar","Save"),n=>{p.name=n;saveUser();render(true)}),
+   delpl:()=>{const x=$("#dlg");x.innerHTML=`<form method="dialog"><h2>${NL?`${esc(p.name)} verwijderen?`:`Delete ${esc(p.name)}?`}</h2><p class="dim">${tx("De nummers zelf blijven gewoon bestaan.","The songs themselves are not deleted.")}</p><div class="acts"><button class="btn main" value="ok">${tx("Verwijder lijst","Delete playlist")}</button><button class="btn" value="">${tx("Annuleer","Cancel")}</button></div></form>`;x.returnValue="";x.onclose=()=>{if(x.returnValue==="ok"){user.playlists=user.playlists.filter(q=>q!==p);saveUser();go({v:"songs"})}};x.showModal()}})[d.act]?.()}
 });
 $("#view").addEventListener("dblclick",e=>{const r=e.target.closest(".row");if(r&&!e.target.closest("button"))playList(shown,+r.dataset.i)});
 $("#view").addEventListener("contextmenu",e=>{const r=e.target.closest(".row");if(r){e.preventDefault();menu(+r.dataset.i,e.clientX,e.clientY)}});
@@ -522,13 +535,13 @@ if("mediaSession" in navigator){const m=navigator.mediaSession,h={play:toggle,pa
  setVol();nowUI();const u=await (await fetch("/api/user")).json();user=u;favs=new Set(u.favorites);
  let first=true,artT;const es=new EventSource("/api/live");
  es.onmessage=async e=>{const old=srv;srv=JSON.parse(e.data);
-  if(srv.quit){if(au().dataset.id)store("time",au().currentTime);want=false;P.forEach(p=>p.pause());es.close();$("#status").textContent="De speler is gestopt.";window.close();return}
-  $("#status").textContent=srv.scanning?`Inlezen: ${srv.done.toLocaleString("nl")} van ${srv.total.toLocaleString("nl")}`:srv.artbusy?`Hoezen zoeken: ${srv.artdone} van ${srv.arttotal}`:srv.artoffline?"Hoezen zoeken lukt nu niet. Probeer het later opnieuw.":"";
+  if(srv.quit){if(au().dataset.id)store("time",au().currentTime);want=false;P.forEach(p=>p.pause());es.close();$("#status").textContent=tx("De speler is gestopt.","The player has stopped.");window.close();return}
+  $("#status").textContent=srv.scanning?`${tx("Inlezen:","Reading:")} ${srv.done.toLocaleString(LOC)} ${tx("van","of")} ${srv.total.toLocaleString(LOC)}`:srv.artbusy?`${tx("Hoezen zoeken:","Finding covers:")} ${srv.artdone} ${tx("van","of")} ${srv.arttotal}`:srv.artoffline?tx("Hoezen zoeken lukt nu niet. Probeer het later opnieuw.","Can't look for covers right now. Try again later."):"";
   if(srv.art!==artV&&srv.version===version){artV=srv.art;clearTimeout(artT);artT=setTimeout(loadArt,old?700:0)}
   if(old?.scanning&&!srv.scanning&&srv.version===version)findArt();
   if(srv.version!==version){version=srv.version;await loadLib();if(first&&cur()){first=false;resume=store("time")||0;put(au(),cur());nowUI()}}
   else if(!old||old.scanning!==srv.scanning||old.folders.length!==srv.folders.length)render(true)};
- es.onerror=()=>{$("#status").textContent="Geen verbinding. Open Mijn Muziek opnieuw."};
+ es.onerror=()=>{$("#status").textContent=tx("Geen verbinding. Open Plaintune opnieuw.","No connection. Reopen Plaintune.")};
 })();
 </script>
 </body>

@@ -17,7 +17,7 @@ def call(path, data=None, headers=None):
 
 
 def post(path, obj):
-    return call(path, json.dumps(obj).encode(), {"X-Mijn-Muziek": "1"})
+    return call(path, json.dumps(obj).encode(), {"X-Plaintune": "1"})
 
 
 class Server(unittest.TestCase):
@@ -72,6 +72,11 @@ class Server(unittest.TestCase):
         self.assertEqual(call("/api/rescan", b"{}")[0], 403)
         self.assertEqual(call("/audio/../../etc/passwd")[0], 404)
         self.assertEqual(call("/art/..%2Finstellingen.json")[0], 404)
+
+    def test_foutcodes(self):
+        # index.html vertaalt deze codes naar een tekst.
+        self.assertEqual(json.loads(post("/api/add", {"path": "/bestaat/niet"})[1]), {"error": "path"})
+        self.assertEqual(json.loads(call("/api/ownart?key=x", b"geen plaatje", {"X-Plaintune": "1"})[1]), {"error": "type"})
 
     def test_lijsten(self):
         d = {"favorites": ["a"], "playlists": [{"id": "1", "name": "Avond", "ids": ["a"]}]}

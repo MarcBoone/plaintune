@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Mijn Muziek</string>
-<key>CFBundleDisplayName</key><string>Mijn Muziek</string>
-<key>CFBundleIdentifier</key><string>local.mijnmuziek.speler</string>
+<key>CFBundleName</key><string>Plaintune</string>
+<key>CFBundleDisplayName</key><string>Plaintune</string>
+<key>CFBundleIdentifier</key><string>io.github.marcboone.plaintune</string>
 <key>CFBundleExecutable</key><string>start</string>
 <key>CFBundleIconFile</key><string>noot</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.2</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>3.0</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
-<key>CFBundleDevelopmentRegion</key><string>nl</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>nl</string></array>
+<key>NSHumanReadableCopyright</key><string>© 2026 MarcBoone. GPL-3.0-or-later.</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
-<key>NSAppleMusicUsageDescription</key><string>Om je eigen muziekbestanden af te spelen.</string>
+<key>NSAppleMusicUsageDescription</key><string>To play your own music files.</string>
 </dict></plist>

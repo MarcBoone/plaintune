@@ -1,4 +1,4 @@
-"""Mijn Muziek: lokale muziekspeler. Luistert alleen op deze computer (127.0.0.1)."""
+"""Plaintune: lokale muziekspeler. Luistert alleen op deze computer (127.0.0.1)."""
 import difflib, hashlib, json, os, re, shutil, signal, subprocess, sys, threading, time, unicodedata, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlencode, urlsplit, parse_qs
@@ -8,13 +8,13 @@ sys.path.insert(0, HERE)
 import mutagen
 from mutagen.flac import Picture
 
-VERSION = 4
+VERSION = 5
 APP_PID = int(os.environ.get("MM_PID", "0"))     # het Mac-venster waar deze speler bij hoort
 MAC = sys.platform == "darwin"
 PORT = int(os.environ.get("MM_PORT", "47816"))
 URL = "http://127.0.0.1:%d/" % PORT
 DATA = os.environ.get("MM_DATA") or os.path.expanduser(
-    "~/Library/Application Support/Mijn Muziek" if MAC else "~/.mijn-muziek")
+    "~/Library/Application Support/Plaintune" if MAC else "~/.plaintune")
 CACHE = os.path.join(DATA, "omgezet")
 CACHE_MAX = 3 * 1024 ** 3
 ART = os.path.join(DATA, "hoezen")
@@ -512,7 +512,7 @@ class H(BaseHTTPRequestHandler):
                 with open(os.path.join(HERE, "icon.png"), "rb") as f:
                     self.reply(200, f.read(), "image/png")
             elif p == "/api/hello":
-                self.js({"app": "mijn-muziek", "v": VERSION})
+                self.js({"app": "plaintune", "v": VERSION})
             elif p == "/api/library":
                 with lock:
                     v, items = state["version"], list(tracks.items())
@@ -550,13 +550,13 @@ class H(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length") or 0)
         if size > 25000000:
             self.close_connection = True
-            return self.js({"error": "Deze afbeelding is te groot (maximaal 25 MB)."}, 413)
+            return self.js({"error": "size"}, 413)
         body = self.rfile.read(size)
-        if self.headers.get("X-Mijn-Muziek") != "1":
+        if self.headers.get("X-Plaintune") != "1":
             return self.reply(403, b"")
         if urlsplit(self.path).path == "/api/ownart":
             if not sniff(body).startswith("image/"):
-                return self.js({"error": "Kies een jpg-, png- of webp-afbeelding."}, 400)
+                return self.js({"error": "type"}, 400)
             set_art(parse_qs(urlsplit(self.path).query)["key"][0], body)
             return self.js({"ok": True})
         try:
@@ -567,11 +567,11 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/user":
             save("lijsten.json", {"favorites": d["favorites"], "playlists": d["playlists"]})
         elif p == "/api/choose":
-            return self.choose()
+            return self.choose(d.get("lang") == "nl")
         elif p == "/api/add":
             f = os.path.abspath(os.path.expanduser(d.get("path", "")))
             if not d.get("path") or not os.path.isdir(f):
-                return self.js({"error": "Die map bestaat niet. Controleer het pad."}, 400)
+                return self.js({"error": "path"}, 400)
             self.add(f)
         elif p == "/api/remove":
             settings["folders"] = [x for x in settings["folders"] if x != d.get("path")]
@@ -617,11 +617,11 @@ class H(BaseHTTPRequestHandler):
             save("instellingen.json", settings)
         rescan.set()
 
-    def choose(self):
+    def choose(self, nl):
         if not MAC:
             return self.js({"manual": True})
-        r = subprocess.run(["osascript", "-e", "activate", "-e",
-                            'POSIX path of (choose folder with prompt "Kies de map met je muziek")'],
+        vraag = "Kies de map met je muziek" if nl else "Choose the folder with your music"
+        r = subprocess.run(["osascript", "-e", "activate", "-e", 'POSIX path of (choose folder with prompt "%s")' % vraag],
                            capture_output=True, text=True)
         f = r.stdout.strip()
         if r.returncode:
@@ -763,7 +763,7 @@ def main():
             pass
         try:
             hello = json.load(urllib.request.urlopen(URL + "api/hello", timeout=3))
-            ok = hello.get("app") == "mijn-muziek"
+            ok = hello.get("app") in ("plaintune", "mijn-muziek")     # mijn-muziek: naam tot en met versie 2.2
         except Exception:
             time.sleep(0.25)
             continue
@@ -776,9 +776,11 @@ def main():
         time.sleep(0.5)
     if not srv:
         if ok:
-            urllib.request.urlopen(urllib.request.Request(URL + "api/show", b"{}", {"X-Mijn-Muziek": "1"}), timeout=10)
+            urllib.request.urlopen(urllib.request.Request(URL + "api/show", b"{}", {"X-Plaintune": "1"}), timeout=10)
         elif MAC:
-            subprocess.run(["osascript", "-e", 'display alert "Mijn Muziek kan niet starten" message "Een ander programma gebruikt poort %d."' % PORT])
+            tekst = ('"Plaintune kan niet starten" message "Een ander programma gebruikt poort %d."' if os.environ.get("MM_LANG") == "nl"
+                     else '"Plaintune can\'t start" message "Another program is using port %d."')
+            subprocess.run(["osascript", "-e", "display alert " + tekst % PORT])
         return
     for n in os.listdir(CACHE):
         if n.endswith(".deel"):

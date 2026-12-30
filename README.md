@@ -1,32 +1,48 @@
-# Mijn Muziek
+# Plaintune
 
-Een muziekspeler voor macOS die je eigen, lokale muziekbibliotheek afspeelt. Zonder reclame en zonder account.
+[Nederlands](README.nl.md)
 
-- Speelt mp3, flac, m4a/aac, ALAC, wav, aiff, ogg en opus. Andere soorten (wma, ape, wv, dsf) worden omgezet met ffmpeg, als dat is geïnstalleerd.
-- Bladeren op album, artiest en nummer, met zoeken, afspeellijsten, favorieten en een wachtrij.
-- Deelt een rommelige bibliotheek slim in: verzamelalbums blijven heel, schrijfwijzen van artiesten worden samengevoegd en dubbele nummers verborgen. Je muziekbestanden worden nooit gewijzigd.
-- Zoekt ontbrekende albumhoezen op via iTunes en Deezer. Daarbij worden alleen de namen van artiest en album verstuurd; dit is uit te zetten.
+A music player for macOS that plays the music files you own. No ads, no account, no subscription.
 
-## Bouwen
+- Plays mp3, flac, m4a/aac, ALAC, wav, aiff, ogg and opus. Other types (wma, ape, wv, dsf) are converted with ffmpeg, if you have it installed.
+- Browse by album, artist and song, with search, playlists, favorites and a queue.
+- Tidies up a messy library: compilations stay together, different spellings of an artist are merged and duplicate songs are hidden. Your music files are never changed.
+- Finds missing album covers through iTunes and Deezer. Only the artist and album names are sent, and you can turn it off.
+- In English and Dutch, following the language of your Mac.
 
-Nodig: een Mac met Apple-chip (M1 of nieuwer), macOS 12+, Python 3.8+ en de Command Line Tools (`xcode-select --install`).
+## Installing
+
+You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
+
+1. Download the `.dmg` from the [releases page](https://github.com/MarcBoone/plaintune/releases), open it and drag Plaintune to Applications.
+2. Open Plaintune. macOS will block it the first time, because the app has not been checked by Apple (that requires a paid developer account).
+3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway** next to the message about Plaintune. You only do this once.
+
+## Building it yourself
+
+This needs the Command Line Tools (`xcode-select --install`) and Python 3.8 or newer.
 
 ```sh
-./bouw.sh                # bouwt dist/Mijn Muziek.app
-./bouw.sh --installeer   # bouwt, vervangt de app in ~/Applications en opent hem
+./bouw.sh                # builds dist/Plaintune.app
+./bouw.sh --installeer   # builds, installs to ~/Applications and opens the app
+./bouw.sh --dmg          # builds the installer, with Python included (downloads about 23 MB)
 ```
 
-## Testen
+Tests:
 
 ```sh
 python3 -m unittest discover -s tests   # server
-node --test tests/*.test.mjs            # albumindeling en zoeken
+node --test tests/*.test.mjs            # album grouping, search and translations
 ```
 
-## Waar staan mijn gegevens?
+The code comments and commit messages are in Dutch.
 
-In `~/Library/Application Support/Mijn Muziek`: gekozen mappen, index, afspeellijsten, favorieten en hoezen. Die horen niet in deze repository.
+## Where is my data?
 
-## Licentie van meegeleverde code
+In `~/Library/Application Support/Plaintune`: chosen folders, index, playlists, favorites and covers.
 
-`vendor/mutagen` is [mutagen](https://github.com/quodlibet/mutagen) 1.48.1, onder de GPL versie 2 of later (zie `vendor/mutagen/COPYING`). Wie de app verspreidt met mutagen erin, moet zich aan die voorwaarden houden.
+## License
+
+Plaintune is free software under the [GNU General Public License](LICENSE), version 3 or (at your option) any later version. It comes without any warranty.
+
+It includes [mutagen](https://github.com/quodlibet/mutagen) (GPL version 2 or later, see `vendor/mutagen/COPYING`). The installer also includes [Python](https://www.python.org) from [python-build-standalone](https://github.com/astral-sh/python-build-standalone), under the PSF License.

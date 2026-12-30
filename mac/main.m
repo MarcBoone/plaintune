@@ -1,4 +1,4 @@
-// Mijn Muziek: eigen Mac-venster om de speler. Bevat zelf de benodigde declaraties, zodat er geen SDK nodig is.
+// Plaintune: eigen Mac-venster om de speler. Bevat zelf de benodigde declaraties, zodat er geen SDK nodig is.
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,10 +20,11 @@ __attribute__((objc_root_class)) @interface NSObject { Class isa; }
 @interface NSString : NSObject
 + (id)stringWithFormat:(NSString *)f, ...; + (id)stringWithUTF8String:(const char *)s;
 - (const char *)UTF8String; - (NSString *)stringByAppendingString:(NSString *)s;
+- (BOOL)hasPrefix:(NSString *)s;
 @end
 @interface NSConstantString : NSString @end
 @interface NSArray : NSObject
-+ (id)arrayWithObjects:(const id *)o count:(NSUInteger)n; @end
++ (id)arrayWithObjects:(const id *)o count:(NSUInteger)n; - (id)firstObject; @end
 @interface NSDictionary : NSObject @end
 @interface NSMutableDictionary : NSDictionary
 + (id)dictionaryWithDictionary:(id)d; - (void)setObject:(id)o forKey:(id)k; @end
@@ -34,7 +35,7 @@ __attribute__((objc_root_class)) @interface NSObject { Class isa; }
 @interface NSURLRequest : NSObject
 + (id)requestWithURL:(id)u cachePolicy:(NSUInteger)p timeoutInterval:(double)t; @end
 @interface NSBundle : NSObject
-+ (id)mainBundle; - (NSString *)resourcePath; - (NSString *)bundlePath; @end
++ (id)mainBundle; - (NSString *)resourcePath; - (NSArray *)preferredLocalizations; @end
 @interface NSTask : NSObject
 - (void)setLaunchPath:(NSString *)p; - (void)setArguments:(id)a; - (void)setEnvironment:(id)e;
 - (void)launch; - (void)waitUntilExit; @end
@@ -68,20 +69,23 @@ __attribute__((objc_root_class)) @interface NSObject { Class isa; }
 - (void)evaluateJavaScript:(NSString *)s completionHandler:(void (^)(id, id))h; @end
 
 #define ADRES @"http://127.0.0.1:47816/"
-static NSWindow *venster; static WKWebView *web; static int pogingen; static BOOL geladen;
+static NSWindow *venster; static WKWebView *web; static int pogingen; static BOOL geladen, nl;
+// Teksten in twee talen; macOS kiest op basis van nl.lproj en en.lproj.
+#define T(ned, eng) (nl ? ned : eng)
 
 static void voerUit(NSString *pad, const id *args, NSUInteger n, BOOL wacht) {
     NSTask *t = [NSTask new];
     NSMutableDictionary *env = [NSMutableDictionary dictionaryWithDictionary:[[NSProcessInfo processInfo] environment]];
     [env setObject:@"1" forKey:@"MM_NOOPEN"];
     [env setObject:[NSString stringWithFormat:@"%d", getpid()] forKey:@"MM_PID"];
+    [env setObject:nl ? @"nl" : @"en" forKey:@"MM_LANG"];
     [t setLaunchPath:pad]; [t setArguments:[NSArray arrayWithObjects:args count:n]]; [t setEnvironment:env];
     @try { [t launch]; if (wacht) [t waitUntilExit]; } @catch (id e) { fprintf(stderr, "starten mislukt\n"); }
 }
 
 @interface Speler : NSObject @end
 @implementation Speler
-- (void)laad { [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:ADRES] cachePolicy:1 timeoutInterval:30]]; }
+- (void)laad { [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:nl ? ADRES @"?lang=nl" : ADRES @"?lang=en"] cachePolicy:1 timeoutInterval:30]]; }
 - (void)opnieuw:(id)s { pogingen = 0; [self laad]; }
 - (void)speel:(id)s { [web evaluateJavaScript:@"toggle();0" completionHandler:0]; }
 - (void)volgende:(id)s { [web evaluateJavaScript:@"next();0" completionHandler:0]; }
@@ -93,6 +97,9 @@ static void voerUit(NSString *pad, const id *args, NSUInteger n, BOOL wacht) {
 }
 - (void)applicationDidFinishLaunching:(id)n {
     id a[] = { [[[NSBundle mainBundle] resourcePath] stringByAppendingString:@"/server-start"] };
+    // Eerst wachten: server-start neemt eenmalig de gegevens van Mijn Muziek over, voordat het venster die opent.
+    id v[] = { a[0], @"--overnemen" };
+    voerUit(@"/bin/bash", v, 2, YES);
     voerUit(@"/bin/bash", a, 1, NO);
     WKWebViewConfiguration *c = [WKWebViewConfiguration new];
     [c setMediaTypesRequiringUserActionForPlayback:0];
@@ -102,7 +109,7 @@ static void voerUit(NSString *pad, const id *args, NSUInteger n, BOOL wacht) {
     web = [[WKWebView alloc] initWithFrame:r configuration:c];
     [web setNavigationDelegate:self]; [web setUIDelegate:self];
     venster = [[NSWindow alloc] initWithContentRect:r styleMask:15 backing:2 defer:NO];
-    [venster setReleasedWhenClosed:NO]; [venster setTitle:@"Mijn Muziek"]; [venster setTabbingMode:2];
+    [venster setReleasedWhenClosed:NO]; [venster setTitle:@"Plaintune"]; [venster setTabbingMode:2];
     NSSize m = { 560, 460 }; [venster setContentMinSize:m]; [venster setCollectionBehavior:1 << 7];
     [venster setContentView:web];
     if (![venster setFrameUsingName:@"speler"]) [venster center];
@@ -114,14 +121,16 @@ static void voerUit(NSString *pad, const id *args, NSUInteger n, BOOL wacht) {
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(id)app { return NO; }
 - (BOOL)applicationSupportsSecureRestorableState:(id)app { return YES; }
 - (void)applicationWillTerminate:(id)n {
-    id a[] = { @"-s", @"-m", @"2", @"-o", @"/dev/null", @"-H", @"X-Mijn-Muziek: 1", @"-d", @"{}", ADRES @"api/quit" };
+    id a[] = { @"-s", @"-m", @"2", @"-o", @"/dev/null", @"-H", @"X-Plaintune: 1", @"-d", @"{}", ADRES @"api/quit" };
     voerUit(@"/usr/bin/curl", a, 10, YES);
 }
 - (void)webView:(id)w didFinishNavigation:(id)n { pogingen = 0; geladen = YES; }
 - (void)webView:(id)w didFailProvisionalNavigation:(id)n withError:(NSError *)e {
     // De speler op de achtergrond is nog aan het opstarten.
     if (++pogingen < 60) { [self performSelector:@selector(laad) withObject:nil afterDelay:0.5]; return; }
-    [web loadHTMLString:@"<body style='font:16px -apple-system;padding:60px;color-scheme:light dark'><h2>De speler start niet</h2><p>Kies in het menu Weergave voor Laad opnieuw. Helpt dat niet, sluit Mijn Muziek dan helemaal af en open de app opnieuw." baseURL:nil];
+    [web loadHTMLString:[@"<body style='font:16px -apple-system;padding:60px;color-scheme:light dark'>" stringByAppendingString:
+        T(@"<h2>De speler start niet</h2><p>Kies in het menu Weergave voor Laad opnieuw. Helpt dat niet, sluit Plaintune dan helemaal af en open de app opnieuw.",
+          @"<h2>The player isn't starting</h2><p>Choose Reload from the View menu. If that doesn't help, quit Plaintune and open it again.")] baseURL:nil];
 }
 - (void)webViewWebContentProcessDidTerminate:(id)w { [self laad]; }
 - (void)webView:(id)w runOpenPanelWithParameters:(WKOpenPanelParameters *)p initiatedByFrame:(id)f completionHandler:(void (^)(id))klaar {
@@ -137,39 +146,36 @@ static NSMenu *menu(NSMenu *balk, NSString *titel) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        if (argc > 1 && !strcmp(argv[1], "--speler")) {   // aanroep door het oude Dock-programmaatje
-            execl("/usr/bin/open", "open", [[[NSBundle mainBundle] bundlePath] UTF8String], (char *)0);
-            return 1;
-        }
+        nl = [[[[NSBundle mainBundle] preferredLocalizations] firstObject] hasPrefix:@"nl"];
         NSApplication *app = [NSApplication sharedApplication]; Speler *s = [Speler new];
         [app setActivationPolicy:0]; [app setDelegate:s];
         NSMenu *b = [[NSMenu alloc] initWithTitle:@""], *m;
-        m = menu(b, @"Mijn Muziek");
-        [m addItemWithTitle:@"Over Mijn Muziek" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+        m = menu(b, @"Plaintune");
+        [m addItemWithTitle:T(@"Over Plaintune", @"About Plaintune") action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
         [m addItem:[NSMenuItem separatorItem]];
-        [m addItemWithTitle:@"Verberg Mijn Muziek" action:@selector(hide:) keyEquivalent:@"h"];
-        [m addItemWithTitle:@"Verberg andere" action:@selector(hideOtherApplications:) keyEquivalent:@"H"];
+        [m addItemWithTitle:T(@"Verberg Plaintune", @"Hide Plaintune") action:@selector(hide:) keyEquivalent:@"h"];
+        [m addItemWithTitle:T(@"Verberg andere", @"Hide Others") action:@selector(hideOtherApplications:) keyEquivalent:@"H"];
         [m addItem:[NSMenuItem separatorItem]];
-        [m addItemWithTitle:@"Stop Mijn Muziek" action:@selector(terminate:) keyEquivalent:@"q"];
-        m = menu(b, @"Wijzig");
-        [m addItemWithTitle:@"Herstel" action:@selector(undo:) keyEquivalent:@"z"];
+        [m addItemWithTitle:T(@"Stop Plaintune", @"Quit Plaintune") action:@selector(terminate:) keyEquivalent:@"q"];
+        m = menu(b, T(@"Wijzig", @"Edit"));
+        [m addItemWithTitle:T(@"Herstel", @"Undo") action:@selector(undo:) keyEquivalent:@"z"];
         [m addItem:[NSMenuItem separatorItem]];
-        [m addItemWithTitle:@"Knip" action:@selector(cut:) keyEquivalent:@"x"];
-        [m addItemWithTitle:@"Kopieer" action:@selector(copy:) keyEquivalent:@"c"];
-        [m addItemWithTitle:@"Plak" action:@selector(paste:) keyEquivalent:@"v"];
-        [m addItemWithTitle:@"Selecteer alles" action:@selector(selectAll:) keyEquivalent:@"a"];
+        [m addItemWithTitle:T(@"Knip", @"Cut") action:@selector(cut:) keyEquivalent:@"x"];
+        [m addItemWithTitle:T(@"Kopieer", @"Copy") action:@selector(copy:) keyEquivalent:@"c"];
+        [m addItemWithTitle:T(@"Plak", @"Paste") action:@selector(paste:) keyEquivalent:@"v"];
+        [m addItemWithTitle:T(@"Selecteer alles", @"Select All") action:@selector(selectAll:) keyEquivalent:@"a"];
         [m addItem:[NSMenuItem separatorItem]];
-        [[m addItemWithTitle:@"Zoek" action:@selector(zoek:) keyEquivalent:@"f"] setTarget:s];
-        m = menu(b, @"Regelaars");
-        [[m addItemWithTitle:@"Speel af of pauzeer" action:@selector(speel:) keyEquivalent:@"p"] setTarget:s];
-        [[m addItemWithTitle:@"Volgende" action:@selector(volgende:) keyEquivalent:@"\uF703"] setTarget:s];
-        [[m addItemWithTitle:@"Vorige" action:@selector(vorige:) keyEquivalent:@"\uF702"] setTarget:s];
-        m = menu(b, @"Weergave");
-        [[m addItemWithTitle:@"Laad opnieuw" action:@selector(opnieuw:) keyEquivalent:@"r"] setTarget:s];
-        m = menu(b, @"Venster"); 
-        [m addItemWithTitle:@"Minimaliseer" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-        [m addItemWithTitle:@"Sluit venster" action:@selector(performClose:) keyEquivalent:@"w"];
-        [[m addItemWithTitle:@"Toon speler" action:@selector(toon:) keyEquivalent:@"0"] setTarget:s];
+        [[m addItemWithTitle:T(@"Zoek", @"Find") action:@selector(zoek:) keyEquivalent:@"f"] setTarget:s];
+        m = menu(b, T(@"Regelaars", @"Controls"));
+        [[m addItemWithTitle:T(@"Speel af of pauzeer", @"Play or Pause") action:@selector(speel:) keyEquivalent:@"p"] setTarget:s];
+        [[m addItemWithTitle:T(@"Volgende", @"Next") action:@selector(volgende:) keyEquivalent:@"\uF703"] setTarget:s];
+        [[m addItemWithTitle:T(@"Vorige", @"Previous") action:@selector(vorige:) keyEquivalent:@"\uF702"] setTarget:s];
+        m = menu(b, T(@"Weergave", @"View"));
+        [[m addItemWithTitle:T(@"Laad opnieuw", @"Reload") action:@selector(opnieuw:) keyEquivalent:@"r"] setTarget:s];
+        m = menu(b, T(@"Venster", @"Window")); 
+        [m addItemWithTitle:T(@"Minimaliseer", @"Minimize") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+        [m addItemWithTitle:T(@"Sluit venster", @"Close Window") action:@selector(performClose:) keyEquivalent:@"w"];
+        [[m addItemWithTitle:T(@"Toon speler", @"Show Player") action:@selector(toon:) keyEquivalent:@"0"] setTarget:s];
         [app setMainMenu:b]; [app setWindowsMenu:m];
         [app run];
     }

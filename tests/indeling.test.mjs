@@ -6,8 +6,13 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../speler/index.html", import.meta.url), "utf8");
 const deel = html.slice(html.indexOf("/* Zoektekst"), html.indexOf("const sk=s=>"));
 const maak = new Function(`const coll=new Intl.Collator("nl",{numeric:true,sensitivity:"base"}),
- fold=s=>s.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();let T,all,albums,artists;${deel};
+ fold=s=>s.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase(),tx=nl=>nl;let T,all,albums,artists;${deel};
  return ts=>{organize(ts);return{all,albums:[...albums.values()],artists:[...artists.values()],hidden,index}}`);
+test("het script is geldig en elke vertaling heeft twee teksten", () => {
+  const script = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
+  new Function("return async()=>{" + script + "}");
+  for (const [, a] of script.matchAll(/\btx\(("(?:[^"\\]|\\.)*")\)/g)) assert.fail("vertaling ontbreekt: " + a);
+});
 let nr = 0;
 const nummer = (title, artist, album, extra = {}) => ({ id: "t" + nr++, title, artist, album, albumartist: "", genre: "", year: 2000,
   track: 1, disc: 0, dur: 200, rate: 44100, bits: 0, kbps: 320, codec: "mp3", ext: "mp3", hascover: false, dir: artist, folder: album, ...extra });
